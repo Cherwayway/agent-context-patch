@@ -7,7 +7,7 @@ export const STAGE_OPS = Object.freeze({
   verify: ["coding", "eval", "sql", "review"],
   pr: ["pr", "review", "feishu"],
   deploy: ["deploy", "release", "analytics"],
-  analysis: ["analysis", "analytics", "incident"],
+  analysis: ["analysis", "analytics", "incident", "sql"],
   eval: ["eval", "analysis"],
 });
 
@@ -60,6 +60,7 @@ export function selectRules(workspace, signature, { cursor, bytes: requestedByte
   }
   const knownRepos = new Set(workspace.rules.flatMap(rule => rule.applies_to.repos));
   if (!task.repos.length) task.repos = [...new Set(task.paths.map(path => path.split("/")[0]).filter(repo => knownRepos.has(repo)))];
+  const candidatePaths = expandCandidatePaths(task.paths, task.repos, knownRepos);
   const unknown = task.ids.filter(id => !workspace.rules.some(rule => rule.id === id));
   if (unknown.length) return { status: "invalid", complete: false, failures: [`unknown rule ids: ${unknown.join(", ")}`] };
   const budget = requestedBytes ?? workspace.config.budgets.select_bytes;
@@ -68,7 +69,7 @@ export function selectRules(workspace, signature, { cursor, bytes: requestedByte
   const ambiguous = [];
   for (const rule of workspace.rules) {
     const explicit = task.ids.includes(rule.id);
-    const match = matchRule(rule, task);
+    const match = matchRule(rule, task, candidatePaths);
     if (!explicit && !match.matched) continue;
     if (!explicit && rule.applies_to.repos.length && !task.repos.length) {
       ambiguous.push(rule.id);
@@ -120,7 +121,7 @@ export function selectRules(workspace, signature, { cursor, bytes: requestedByte
   };
 }
 
-function matchRule(rule, task) {
+function matchRule(rule, task, candidatePaths = task.paths) {
   const scope = rule.applies_to;
   const scoped = APPLIES_TO_KEYS.some((key) => scope[key].length > 0);
   if (!scoped) return rule.kind === "gate" ? { matched: true, score: 0, reasons: ["global"] } : { matched: false, score: 0, reasons: [] };
@@ -129,12 +130,28 @@ function matchRule(rule, task) {
     if (task.repos.length > 0 && !task.repos.some((repo) => scope.repos.includes(repo))) return { matched: false, score: 0, reasons: [] };
     if (task.repos.some((repo) => scope.repos.includes(repo))) reasons.push("repos");
   }
-  if (scope.paths.length > 0 && task.paths.some((path) => scope.paths.some((pattern) => pathMatches(pattern, path)))) reasons.push("paths");
+  if (scope.paths.length > 0 && candidatePaths.length > 0) {
+    const hit = candidatePaths.some((path) => scope.paths.some((pattern) => pathMatches(pattern, path)));
+    if (!hit) return { matched: false, score: 0, reasons: [] };
+    reasons.push("paths");
+  }
   if (scope.ops.length > 0 && task.ops.some((op) => scope.ops.includes(op))) reasons.push("ops");
   if (scope.skills.length > 0 && task.skills.some((skill) => scope.skills.includes(skill))) reasons.push("skills");
   const onlyRepos = scope.paths.length === 0 && scope.ops.length === 0 && scope.skills.length === 0;
   const matched = onlyRepos ? reasons.includes("repos") : reasons.some((reason) => reason !== "repos");
   return matched ? { matched: true, score: reasons.length, reasons } : { matched: false, score: 0, reasons: [] };
+}
+
+function expandCandidatePaths(paths, repos, knownRepos) {
+  if (!paths.length || !repos.length) return paths;
+  const expanded = new Set(paths);
+  for (const path of paths) {
+    const first = path.split("/")[0];
+    if (!knownRepos.has(first)) {
+      for (const repo of repos) expanded.add(`${repo}/${path}`);
+    }
+  }
+  return [...expanded];
 }
 
 export function pathMatches(pattern, path) {

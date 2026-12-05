@@ -6,24 +6,35 @@ import { renderRule } from "./select.mjs";
 import { isIdentifier, sha256Text } from "./text.mjs";
 import { MATERIAL_USE_ACTIONS } from "./workspace.mjs";
 
+export const MAX_MATERIAL_RULES = 3;
+
 /**
  * Record which rules a task actually used (`consulted`) and which relevant
  * rules it failed to read (`missed`). Counters live in rule frontmatter so
  * the weekly review can rank, merge, and retire by real use.
  */
-export async function recordConsultation({ workspaceRoot, consulted = [], missed = [], today, taskRef, action } = {}) {
+export async function recordConsultation({ workspaceRoot, consulted = [], missed = [], material = [], today, taskRef, action } = {}) {
   const failures = [];
-  if (taskRef !== undefined || action !== undefined) {
-    if (!isIdentifier(taskRef) || !MATERIAL_USE_ACTIONS.includes(action) || !consulted.length) failures.push("material use requires a safe identifier taskRef, an allowed action, and consulted ids");
+  const allConsulted = [...new Set([...consulted, ...material])];
+  const materialTargets = [...new Set(material.length > 0 ? material : consulted)];
+  if (material.length > 0 && (taskRef === undefined || action === undefined)) {
+    failures.push("--material requires both --task-ref and --action");
   }
-  for (const id of [...consulted, ...missed]) if (!isIdentifier(id)) failures.push(`invalid rule id: ${id}`);
+  if (taskRef !== undefined || action !== undefined) {
+    if (!isIdentifier(taskRef) || !MATERIAL_USE_ACTIONS.includes(action) || !materialTargets.length) {
+      failures.push("material use requires a safe identifier taskRef, an allowed action, and 1-3 rule ids");
+    } else if (materialTargets.length > MAX_MATERIAL_RULES) {
+      failures.push(`material use accepts at most ${MAX_MATERIAL_RULES} decisive rule ids (got ${materialTargets.length}); pass full readback in --consulted and 1-${MAX_MATERIAL_RULES} decisive ids in --material`);
+    }
+  }
+  for (const id of [...consulted, ...missed, ...material]) if (!isIdentifier(id)) failures.push(`invalid rule id: ${id}`);
   if (failures.length > 0) return { status: "failed", reason: "invalid_ids", details: failures };
   return withMutation(workspaceRoot, { today }, async workspace => {
 
   const byId = new Map(workspace.rules.map((rule) => [rule.id, rule]));
-  const unknown = [...new Set([...consulted, ...missed])].filter((id) => !byId.has(id));
+  const unknown = [...new Set([...allConsulted, ...missed])].filter((id) => !byId.has(id));
   const updated = [];
-  for (const id of new Set(consulted)) {
+  for (const id of allConsulted) {
     const rule = byId.get(id);
     if (!rule) continue;
     rule.consulted += 1;
@@ -41,7 +52,7 @@ export async function recordConsultation({ workspaceRoot, consulted = [], missed
     const target = `.agent-context/reports/material-use-${workspace.today}.json`;
     const previous = JSON.parse((await readMaybe(join(workspace.workspaceRoot, target))) ?? "[]");
     if (!Array.isArray(previous) || previous.length > 1000) return { status: "failed", reason: "invalid_material_use_report" };
-    for (const id of new Set(consulted)) {
+    for (const id of materialTargets) {
       const rule = byId.get(id);
       if (!rule) continue;
       const entry = { taskRef, ruleId: id, ruleHash: sha256Text(renderRule(rule)), action, evidenceType: "self_report" };
@@ -54,7 +65,7 @@ export async function recordConsultation({ workspaceRoot, consulted = [], missed
   if (committed.status !== "ok") return committed;
   const result = {
     status: "ok",
-    consulted: [...new Set(consulted)].filter((id) => byId.has(id)),
+    consulted: allConsulted.filter((id) => byId.has(id)),
     missed: [...new Set(missed)].filter((id) => byId.has(id)),
     unknown,
   };

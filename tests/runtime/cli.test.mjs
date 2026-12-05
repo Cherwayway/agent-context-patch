@@ -94,6 +94,11 @@ test("the CLI drives the whole loop: init, apply, select, consult, status, expir
 
     const consult = evolve(root, "consult", "--consulted", "cli-gate", "--missed", "nope", "--today", "2026-09-14");
     assert.equal(consult.stdout, "Context use: consulted=cli-gate; unknown=nope.\n");
+    const materialCli = evolve(root, "consult", "--consulted", "cli-gate,nope", "--material", "cli-gate", "--task-ref", "cli-task-1", "--action", "prevented_error", "--today", "2026-09-14");
+    assert.equal(materialCli.status, 0, materialCli.stderr);
+    const overCapCli = evolve(root, "consult", "--consulted", "a1,a2,a3,a4", "--task-ref", "cli-task-2", "--action", "changed_plan", "--today", "2026-09-14");
+    assert.equal(overCapCli.status, 1);
+    assert.equal(overCapCli.json.reason, "invalid_ids");
 
     const status = evolve(root, "status");
     assert.equal(status.status, 0);

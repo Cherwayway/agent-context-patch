@@ -1,4 +1,4 @@
-# Protocol v2 (Kit 0.9.0, Workspace Schema 2)
+# Protocol v2 (Kit 0.10.0, Workspace Schema 2)
 
 This document is normative for the files under `.agent-context/`, the
 proposal input accepted by `apply`, the catalog block, the task signature,
@@ -362,13 +362,21 @@ For each active rule:
    intersect; otherwise the rule is excluded regardless of other dimensions.
    A matching repo-scoped rule with no task repo is reported as ambiguous
    and its body is not emitted; the caller must disambiguate.
-4. If the rule is scoped by repos only, it matches when repos intersect.
-   Otherwise it matches when any of `paths`, `ops`, or `skills` intersects.
-   Path patterns are globs (`**` spans directories, `*` stays within one
-   segment); a pattern without a leading `**` also matches when prefixed with
-   `**/`, and a pattern without `/` also matches the basename.
-5. Score is the number of intersecting dimensions (`repos` counts when it
-   intersects).
+4. If both the rule and the task declare non-empty `paths`, at least one task
+   path must match `applies_to.paths` (otherwise the rule is excluded even if
+   `ops` or `skills` intersect). When `repos` are resolved and a task path does
+   not start with a known repo prefix, `<repo>/<path>` is also tested against
+   `applies_to.paths`.
+5. If the rule is scoped by repos only, it matches when repos intersect.
+   Otherwise it matches when any of `paths` (when task `paths` are non-empty),
+   `ops`, or `skills` intersects. Path patterns are globs (`**` spans
+   directories, `*` stays within one segment); a pattern without a leading `**`
+   also matches when prefixed with `**/`, and a pattern without `/` also matches
+   the basename. `--stage <edit|verify|pr|deploy|analysis|eval>` restricts
+   effective `ops` to that lifecycle phase (`analysis` includes `sql` alongside
+   `analysis`, `analytics`, and `incident`).
+6. Score is the number of intersecting dimensions (`repos` counts when it
+   intersects); equal-score ties within a kind sort by `paths > skills > repos > ops`.
 
 Order: all unscoped global gates first, then gates/advice/facts, score, id.
 Counters do not change routing order. Unknown explicit ids fail. The result
@@ -406,12 +414,15 @@ reported in `unknown` and do not fail the call; a malformed id fails with
 Context use: consulted=a,b; missed=c; unknown=x.
 ```
 
-Optional `--task-ref <identifier> --action <category>` records material use in
-`reports/material-use-<date>.json`. Both fields and at least one consulted id
-are required; categories are prevented_error, changed_plan, added_verification,
-avoided_work, confirmed_path. Records contain only safe reference, rule id,
-SHA-256 of rendered rule text, action, and evidenceType=self_report; identical
-observations deduplicate, at most 1000 per day. No raw prompt or network calls.
+Optional `[--material m1,m2] --task-ref <identifier> --action <category>`
+records material use in `reports/material-use-<date>.json` for 1 to 3 decisive
+rules (`--material` ids are automatically included in `consulted`; if
+`--material` is omitted, `--consulted` itself must contain 1 to 3 unique ids).
+Categories are `prevented_error`, `changed_plan`, `added_verification`,
+`avoided_work`, `confirmed_path`, `flagged_stale`. Records contain only safe
+reference, rule id, SHA-256 of rendered rule text, action, and
+`evidenceType=self_report`; identical observations deduplicate, at most 1000 per
+day. No raw prompt or network calls.
 
 `consulted=none` when the list is empty; `missed` and `unknown` appear only
 when non-empty.

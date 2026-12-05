@@ -1,4 +1,4 @@
-<!-- acp-catalog: kit=0.9.0 schema=2 rendered=2026-11-26T09:07:28.813Z rules=1 state=0 -->
+<!-- acp-catalog: kit=0.10.0 schema=2 rendered=2026-12-05T05:25:24.376Z rules=1 state=0 -->
 ## Workspace Context Catalog
 
 Read .agent-context/rules/<id>.md first. (+ops) adds ops. Select needs repos; no edits.

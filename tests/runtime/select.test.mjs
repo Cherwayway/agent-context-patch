@@ -105,3 +105,45 @@ test("selectRules ranks path and skill matches ahead of generic ops at equal sco
     dispose();
   }
 });
+
+test("selectRules gates off-path rules when task paths are given, expands repo-relative paths, and keeps sql in analysis stage", async () => {
+  const { root, dispose } = await createWorkspace();
+  try {
+    await seed(root, "p-1", [
+      { op: "add", rule: rule("cli-path-gate", { hook: "CLI script gate", kind: "gate", applies_to: { repos: ["ilands"], paths: ["ilands/scripts/**"], ops: ["coding"], skills: ["pawlogic-ship"] } }) },
+      { op: "add", rule: rule("pkg-subrepo-advice", { hook: "Subrepo package advice", applies_to: { repos: ["pi-mono"], paths: ["pi-mono/packages/hono-pi-e2b/**"], ops: ["coding"] } }) },
+      { op: "add", rule: rule("sql-forensics-gate", { hook: "SQL forensics gate", kind: "gate", applies_to: { repos: ["ilands"], ops: ["sql"] } }) },
+    ], { approved: true });
+    const workspace = await loadWorkspace(root, { today: TODAY });
+
+    const offPath = selectRules(workspace, {
+      repos: ["ilands"],
+      paths: ["ilands/apps/feed/src/index.ts"],
+      ops: ["coding"],
+      skills: ["pawlogic-ship"],
+    });
+    assert.deepEqual(offPath.selected.map((entry) => entry.id), [], "path-scoped rules do not leak onto unrelated paths via ops or skills");
+
+    const fallbackNoPaths = selectRules(workspace, { repos: ["ilands"], ops: ["coding"] });
+    assert.deepEqual(fallbackNoPaths.selected.map((entry) => entry.id), ["cli-path-gate"], "omitting task paths preserves ops fallback");
+
+    const explicitOverride = selectRules(workspace, {
+      repos: ["ilands"],
+      paths: ["ilands/apps/feed/src/index.ts"],
+      ids: ["cli-path-gate"],
+    });
+    assert.deepEqual(explicitOverride.selected.map((entry) => entry.id), ["cli-path-gate"], "explicit ids still include off-path rules");
+
+    const repoRelative = selectRules(workspace, {
+      repos: ["pi-mono"],
+      paths: ["packages/hono-pi-e2b/src/index.ts"],
+      ops: ["coding"],
+    });
+    assert.deepEqual(repoRelative.selected.map((entry) => entry.id), ["pkg-subrepo-advice"], "repo-relative paths match repo-prefixed globs");
+
+    const analysisSql = selectRules(workspace, { repos: ["ilands"], ops: ["analysis", "sql"] }, { stage: "analysis" });
+    assert.deepEqual(analysisSql.selected.map((entry) => entry.id), ["sql-forensics-gate"], "analysis stage retains sql operations");
+  } finally {
+    dispose();
+  }
+});
