@@ -22,7 +22,7 @@ const USAGE = `usage: evolve <command> [options]
   catalog       print the catalog block; --write re-renders it into the instruction file
   select        print rule bodies for a task: --signature '<json>' or --signature @file [--stage <name>] [--json] [--cursor <token>] [--bytes <n>]
   apply         apply one proposal: --proposal '<json>' or --proposal @file [--approved]
-  consult       record use: --consulted a,b [--missed c,d] [--task-ref <id> --action <category>]
+  consult       record use: --consulted a,b [--missed c,d] [--material a] [--task-ref <id> --action <category>]
   expire        archive expired STATE entries and re-render the catalog
   weekly        write reports/weekly-<date>.md [--memory-dir <dir>]
   memory-sync   regenerate a Claude memory index: --memory-dir <dir> [--dry-run]
@@ -81,7 +81,7 @@ async function run(name, opts) {
       return exitOn(result);
     }
     case "consult": {
-      const result = await recordConsultation({ workspaceRoot: await workspaceRoot(opts), consulted: list(opts.consulted), missed: list(opts.missed), today: opts.today, taskRef: opts["task-ref"], action: opts.action });
+      const result = await recordConsultation({ workspaceRoot: await workspaceRoot(opts), consulted: list(opts.consulted), missed: list(opts.missed), material: list(opts.material), today: opts.today, taskRef: opts["task-ref"], action: opts.action });
       if (result.status !== "ok") return exitOn(result);
       return `${result.receipt}\n`;
     }

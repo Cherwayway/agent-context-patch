@@ -5,7 +5,7 @@ description: Read task-relevant workspace rules, keep verified lessons through g
 
 # Evolve
 
-Kit 0.9.0, Workspace Schema 2. Read `references/protocol-v2.md` for normative
+Kit 0.10.0, Workspace Schema 2. Read `references/protocol-v2.md` for normative
 formats and `runtime/README.md` for the API. Fix and verify the current task
 before evolving long-term context.
 
@@ -25,13 +25,15 @@ Skills must include the actual repo, relevant paths, and current operation in
 their signature; pass `--stage <edit|verify|pr|deploy|analysis|eval>` to keep
 selection focused on the active lifecycle phase instead of loading unrelated
 stages at once. Cross-repo work names both repos. A known repo prefix in a
-workspace-relative path can resolve scope; an arbitrary `src/` prefix cannot.
-Missing repo scope is reported as `repo-required`, without loading other repos'
-bodies. Explicit ids include exactly those rules plus matching/global gates;
-unknown ids fail. Within the same kind and score, exact `paths` and `skills`
-matches outrank generic `ops` matches. Beyond the repo filter, any matching
-path, op, or skill still matches; this version does not change the scope model
-to AND.
+workspace-relative path can resolve scope; an arbitrary `src/` prefix cannot,
+though when explicit `repos` are supplied a repo-relative path (`src/foo.ts`)
+also matches repo-prefixed globs (`ilands/src/**`). Missing repo scope is
+reported as `repo-required`, without loading other repos' bodies. Explicit ids
+include exactly those rules plus matching/global gates; unknown ids fail. When
+both a rule and the task declare `paths`, the path must match (blocking off-path
+generic `ops`/`skills` leakage); when the task omits `paths`, `ops` and `skills`
+still match as fallback. Within the same kind and score, exact `paths` and
+`skills` matches outrank generic `ops` matches.
 
 Global gates come first. Selection is complete only when `complete: true`:
 `INCOMPLETE` / exit 1 means some matching bodies remain unread or require repo
@@ -83,14 +85,15 @@ After a task that read bodies, record only ids that influenced planning,
 execution, or verification. `missed` means relevant but found too late.
 
 ```bash
-node <skill>/runtime/cli.mjs consult --consulted a,b [--missed c]
+node <skill>/runtime/cli.mjs consult --consulted a,b,c [--missed d] [--material a --task-ref <id> --action <category>]
 ```
 
 Print the returned `Context use:` line. Counters are cumulative self-reports,
-not proof of improved outcomes. For a high-value local observation, optionally
-add `--task-ref <safe-kebab-id> --action <category>`. Categories:
-`prevented_error`, `changed_plan`, `added_verification`, `avoided_work`,
-`confirmed_path`, `flagged_stale`. `flagged_stale` marks a current rule whose
+not proof of improved outcomes. For a high-value local observation on at most 3
+decisive rules, add `--material <1-3-ids> --task-ref <safe-kebab-id> --action <category>`
+(when `--material` is omitted, `--consulted` itself must list at most 3 ids).
+Categories: `prevented_error`, `changed_plan`, `added_verification`,
+`avoided_work`, `confirmed_path`, `flagged_stale`. `flagged_stale` marks a current rule whose
 referenced code or table appears outdated so weekly maintenance can verify and
 graduate/supersede/retire it. This stores a bounded report with the rule-text hash, safe
 reference and category; no prompt or telemetry. Ordinary tasks need no extra

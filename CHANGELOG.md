@@ -3,6 +3,26 @@
 All notable changes to Agent Context Patch are recorded here. The project uses
 semantic versions for the Kit independently from the Workspace Schema version.
 
+## [0.10.0] - 2026-12-05
+
+Workspace Schema remains 2; existing Schema 2 workspaces load without migration.
+
+- Enforce path gating in `select`: when both `applies_to.paths` and caller
+  `signature.paths` are non-empty, require a path match instead of leaking
+  path-scoped rules onto unrelated files via generic `ops` or `skills`; preserve
+  `ops`/`skills` fallback when caller `paths` are omitted and explicit `ids`
+  override.
+- Expand repo-relative caller `paths` (such as `packages/foo/bar.ts` alongside
+  `repos: ["pi-mono"]`) against resolved task `repos` so repo-prefixed rule
+  globs (`pi-mono/packages/foo/**`) no longer silently miss sub-repository
+  checkouts.
+- Include `sql` in `--stage analysis` allowed operations so read-only SQL
+  forensics retain SQL gates without needing to drop `--stage`.
+- Decouple `consult` readback from decisive `material-use` attribution: support
+  `--material <1-3-ids>` alongside full `--consulted` lists and cap single-call
+  material targets at 3 rules (`MAX_MATERIAL_RULES = 3`) so full-page readbacks
+  no longer inflate `material-use` reports.
+
 ## [0.9.0] - 2026-11-26
 
 Workspace Schema remains 2; existing Schema 2 workspaces load without migration.

@@ -1,6 +1,6 @@
 export { applyProposal, planProposal, expireWorkspaceState, findSimilar, formatReceipt, serializeRule } from "./apply.mjs";
 export { renderCatalog, replaceCatalogBlock, writeCatalog } from "./catalog.mjs";
-export { recordConsultation } from "./consult.mjs";
+export { recordConsultation, MAX_MATERIAL_RULES } from "./consult.mjs";
 export { initWorkspace } from "./init.mjs";
 export { scanMemory, syncMemoryIndex, renderMemoryIndex } from "./memory-bridge.mjs";
 export { migrateV1 } from "./migrate-v1.mjs";
